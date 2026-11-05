@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: research-agent-credentials
+stringData:
+  OLLAMA_API_KEY: ""
+---
+# A git credential store file for the private distribution, one line per host,
+# for example https://oauth2:<token>@git.example.com.  Only the profile's init
+# container mounts this Secret, so the running agent cannot read the token.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: research-agent-git
+stringData:
+  .git-credentials: ""
+---
+apiVersion: agents.hermeum.app/v1alpha1
+kind: HermesAgent
+metadata:
+  name: research-agent
+spec:
+  hermes:
+    config:
+      raw:
+        model:
+          base_url: https://ollama.com/v1
+          default: kimi-k2.6
+          provider: ollama-cloud
+    storage:
+      persistence:
+        enabled: true
+    workspace:
+      dotEnv:
+        secretRef:
+          name: research-agent-credentials
+    profiles:
+      # The default profile cannot come from a distribution, so the
+      # distribution goes under a named profile.
+      researcher:
+        distribution:
+          source: https://git.example.com/team/research-bot.git
+          # Pin a tag or commit SHA.  Without ref, the profile follows the
+          # default branch and updates at each Pod start.
+          ref: v1.2.0
+          gitCredentials:
+            secretRef:
+              name: research-agent-git
+          # Shipped cron jobs start paused.  List the ones to run.  Removing a
+          # name pauses that job again at the next Pod start.
+          resumeCrons:
+            - daily-digest
+        workspace:
+          dotEnv:
+            secretRef:
+              name: research-agent-credentials   # the env vars the distribution requires
