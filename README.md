@@ -94,6 +94,7 @@ Then run the `/hermes-agent-operator` skill to create a custom resource.
 - [`networking.service`](#networkingservice)
 - [`networking.ingress`](#networkingingress)
 - [`suspend`](#suspend)
+- [`automountServiceAccountToken`](#automountserviceaccounttoken)
 - [`hostUsers`](#hostusers)
 - [`podAnnotations`](#podannotations)
 - [`podLabels`](#podlabels)
@@ -856,6 +857,18 @@ Pause the agent by scaling its StatefulSet to 0 without deleting the resource or
 ```yaml
 suspend: true                      # optional; defaults to false
 ```
+
+[↑ Back to Configuration](#configuration)
+
+### `automountServiceAccountToken`
+
+Stop Kubernetes from mounting a ServiceAccount API token into the agent pod. The agent runs model-authored shell commands, and most setups give those commands no reason to reach the Kubernetes API.
+
+```yaml
+automountServiceAccountToken: false  # optional; omit to keep the ServiceAccount's setting
+```
+
+Omitting the field leaves the decision to the ServiceAccount, which mounts the token by default. The pod-level value wins over the ServiceAccount's, so the field works for the operator-created ServiceAccount and for one named in [`security.rbac`](#securityrbac). The setting is pod-wide, so user `sidecars` and `initContainers` lose the token too. Leave the token mounted if the agent needs the Kubernetes API, for example when `security.rbac.additionalRules` grants it access. To give one container API access, add a projected `serviceAccountToken` volume to `extraVolumes`, then mount it with `extraVolumeMounts` for the main container or with the container's own `volumeMounts` for a sidecar or init container. A change to this value starts a rolling restart of the `StatefulSet`'s pods.
 
 [↑ Back to Configuration](#configuration)
 

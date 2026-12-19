@@ -194,6 +194,15 @@ func TestDesiredSpecHash(t *testing.T) {
 		}
 	})
 
+	t.Run("changes when automountServiceAccountToken changes", func(t *testing.T) {
+		ha := minimalHA()
+		h1 := desiredSpecHash(buildStatefulSet(ha, statefulSetInputs{configHash: testConfigHash}))
+		ha.Spec.AutomountServiceAccountToken = ptrBool(false)
+		if desiredSpecHash(buildStatefulSet(ha, statefulSetInputs{configHash: testConfigHash})) == h1 {
+			t.Error("expected different hash when automountServiceAccountToken changes")
+		}
+	})
+
 	t.Run("changes when podAnnotations change", func(t *testing.T) {
 		ha := minimalHA()
 		h1 := desiredSpecHash(buildStatefulSet(ha, statefulSetInputs{configHash: testConfigHash}))
@@ -267,6 +276,42 @@ func TestBuildStatefulSetHostUsers(t *testing.T) {
 			t.Error("hostUsers = false, want true")
 		}
 	})
+}
+
+func TestBuildStatefulSetAutomountServiceAccountToken(t *testing.T) {
+	t.Run("unset defers to the ServiceAccount", func(t *testing.T) {
+		sts := buildStatefulSet(minimalHA(), statefulSetInputs{configHash: testConfigHash})
+		if got := sts.Spec.Template.Spec.AutomountServiceAccountToken; got != nil {
+			t.Errorf("expected nil automountServiceAccountToken, got %v", *got)
+		}
+	})
+
+	t.Run("false stops the token mount", func(t *testing.T) {
+		ha := minimalHA()
+		ha.Spec.AutomountServiceAccountToken = ptrBool(false)
+		sts := buildStatefulSet(ha, statefulSetInputs{configHash: testConfigHash})
+		got := sts.Spec.Template.Spec.AutomountServiceAccountToken
+		if got == nil {
+			t.Fatal("expected automountServiceAccountToken to be set")
+		}
+		if *got {
+			t.Error("automountServiceAccountToken = true, want false")
+		}
+	})
+
+	t.Run("true is passed through rather than dropped", func(t *testing.T) {
+		ha := minimalHA()
+		ha.Spec.AutomountServiceAccountToken = ptrBool(true)
+		sts := buildStatefulSet(ha, statefulSetInputs{configHash: testConfigHash})
+		got := sts.Spec.Template.Spec.AutomountServiceAccountToken
+		if got == nil {
+			t.Fatal("expected automountServiceAccountToken to be set")
+		}
+		if !*got {
+			t.Error("automountServiceAccountToken = false, want true")
+		}
+	})
+
 }
 
 func TestBuildStatefulSetPodAnnotations(t *testing.T) {

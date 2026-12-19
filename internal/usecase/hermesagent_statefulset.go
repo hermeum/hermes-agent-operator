@@ -294,9 +294,10 @@ func buildStatefulSet(ha *agentsv1alpha1.HermesAgent, in statefulSetInputs) *app
 					},
 				},
 				Spec: corev1.PodSpec{
-					HostUsers:         ha.GetHostUsers(),
-					PriorityClassName: ha.GetPriorityClassName(),
-					RuntimeClassName:  ha.GetRuntimeClassName(),
+					AutomountServiceAccountToken: ha.GetAutomountServiceAccountToken(),
+					HostUsers:                    ha.GetHostUsers(),
+					PriorityClassName:            ha.GetPriorityClassName(),
+					RuntimeClassName:             ha.GetRuntimeClassName(),
 					SecurityContext: &corev1.PodSecurityContext{
 						SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 					},
