@@ -28,10 +28,10 @@ Helm convention). The following keys were renamed:
 | `prometheus.enable`       | `prometheus.enabled`        |
 
 This is a **breaking change** for any values file that sets one of the old
-keys. Helm does not error on unknown keys — the old key is ignored and the
-new key falls back to its default (`true` for `serviceAccount`/`crd`/
-`metrics`, `false` for `rbac.helpers`/`certManager`/`prometheus`), which can
-silently change what gets installed. Update yours with:
+keys. The values schema rejects unknown keys, so a stale key now fails
+`helm install` and `helm upgrade`, including old keys that
+`helm upgrade --reuse-values` carries over from the previous release. Pass
+`--skip-schema-validation` to bypass the schema. Update your values with:
 
 ```sh
 sed -i 's/\.enable:/.enabled:/g' my-values.yaml
@@ -65,3 +65,7 @@ The `ServiceMonitor` renders only when **both** `prometheus.enabled=true`
 and `metrics.enabled=true`. The full surface (affinity, resources,
 security contexts, labels/annotations overrides, …) is documented inline in
 [`values.yaml`](./values.yaml).
+
+[`values.schema.json`](./values.schema.json) rejects keys the chart does not
+define, so a misspelled or removed key fails `helm install` and
+`helm template`.
