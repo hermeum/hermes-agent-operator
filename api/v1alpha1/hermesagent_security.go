@@ -31,6 +31,7 @@ type HermesSecurity struct {
 }
 
 // NetworkPolicy configures network isolation for the Hermes agent instance
+// +kubebuilder:validation:XValidation:rule="!has(self.allowHTTPS) || self.allowHTTPS || !has(self.allowedEgressCIDRs) || size(self.allowedEgressCIDRs) == 0",message="allowedEgressCIDRs requires allowHTTPS to be true; use additionalEgress to allow other egress"
 type NetworkPolicy struct {
 	// Enabled enables network policy creation
 	// +kubebuilder:default=true
@@ -45,8 +46,8 @@ type NetworkPolicy struct {
 	// +optional
 	AllowedIngressNamespaces []string `json:"allowedIngressNamespaces,omitempty"`
 
-	// AllowedEgressCIDRs is a list of CIDRs this instance can reach
-	// Default allows all egress on port 443 for AI APIs
+	// AllowedEgressCIDRs is a list of CIDRs this instance can reach on port 443.
+	// Empty allows port 443 to any destination. Requires AllowHTTPS to be true.
 	// +optional
 	AllowedEgressCIDRs []string `json:"allowedEgressCIDRs,omitempty"`
 
@@ -54,6 +55,12 @@ type NetworkPolicy struct {
 	// +kubebuilder:default=true
 	// +optional
 	AllowDNS *bool `json:"allowDNS,omitempty"`
+
+	// AllowHTTPS allows egress on TCP port 443, to AllowedEgressCIDRs or to
+	// any destination when that list is empty.
+	// +kubebuilder:default=true
+	// +optional
+	AllowHTTPS *bool `json:"allowHTTPS,omitempty"`
 
 	// AdditionalEgress appends custom egress rules to the default DNS + HTTPS rules.
 	// Use this to allow traffic to cluster-internal services on non-standard ports.
@@ -141,4 +148,11 @@ func (n *NetworkPolicy) ShouldAllowDNS() bool {
 		return true
 	}
 	return *n.AllowDNS
+}
+
+func (n *NetworkPolicy) ShouldAllowHTTPS() bool {
+	if n == nil || n.AllowHTTPS == nil {
+		return true
+	}
+	return *n.AllowHTTPS
 }

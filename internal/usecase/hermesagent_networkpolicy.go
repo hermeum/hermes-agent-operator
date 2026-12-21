@@ -159,17 +159,19 @@ func buildNetworkPolicyEgress(np *agentsv1alpha1.NetworkPolicy) []networkingv1.N
 		})
 	}
 
-	httpsPort := intstr.FromInt32(443)
-	httpsPeers := make([]networkingv1.NetworkPolicyPeer, 0, len(np.AllowedEgressCIDRs))
-	for _, cidr := range np.AllowedEgressCIDRs {
-		httpsPeers = append(httpsPeers, networkingv1.NetworkPolicyPeer{
-			IPBlock: &networkingv1.IPBlock{CIDR: cidr},
+	if np.ShouldAllowHTTPS() {
+		httpsPort := intstr.FromInt32(443)
+		httpsPeers := make([]networkingv1.NetworkPolicyPeer, 0, len(np.AllowedEgressCIDRs))
+		for _, cidr := range np.AllowedEgressCIDRs {
+			httpsPeers = append(httpsPeers, networkingv1.NetworkPolicyPeer{
+				IPBlock: &networkingv1.IPBlock{CIDR: cidr},
+			})
+		}
+		rules = append(rules, networkingv1.NetworkPolicyEgressRule{
+			To:    httpsPeers,
+			Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &httpsPort}},
 		})
 	}
-	rules = append(rules, networkingv1.NetworkPolicyEgressRule{
-		To:    httpsPeers,
-		Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &httpsPort}},
-	})
 
 	rules = append(rules, np.AdditionalEgress...)
 	return rules

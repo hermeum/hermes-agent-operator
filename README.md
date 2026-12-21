@@ -634,7 +634,7 @@ kubectl create secret generic research-bot-git \
 
 The `Secret` is mounted only into that profile's init container (not the agent container), so the running agent cannot read the token.
 
-> **Note:** Distributions must be reachable over HTTPS (port 443); the [default `NetworkPolicy`](#securitynetworkpolicy) allows this, but SSH (port 22) needs an `additionalEgress` rule. The default profile cannot come from a distribution; use [`hermes.config.configMapRef`](#configmapref) instead.
+> **Note:** Distributions must be reachable over HTTPS (port 443); the [default `NetworkPolicy`](#securitynetworkpolicy) allows this unless `allowHTTPS` is `false`, and SSH (port 22) needs an `additionalEgress` rule. The default profile cannot come from a distribution; use [`hermes.config.configMapRef`](#configmapref) instead.
 
 **Cron jobs.** A distribution's cron jobs arrive **paused**. Review them, then allowlist the ones to run:
 
@@ -786,6 +786,8 @@ NetworkPolicy configuration. Created only when this block is present.
 
 Ingress is allowed on the API server port (`hermes.config.apiServer.port`), the webhook port (`hermes.config.webhook.port`), and any additional container ports declared in `hermes.ports`. When a NetworkPolicy is enabled, declare every container port you want reachable in `hermes.ports` — otherwise the default-deny policy will block traffic to it, even if a Service routes to it.
 
+With `allowHTTPS: false`, the init-time fetches (plugins, skills, and distributions) and the egress proxy sidecar's upstream traffic are blocked, so allow them with `additionalEgress`. DNS stays open to any destination unless `allowDNS: false`.
+
 ```yaml
 security:
   networkPolicy:                   # optional; omit the entire block to skip NetworkPolicy creation
@@ -794,9 +796,10 @@ security:
       - 10.0.0.0/8
     allowedIngressNamespaces:      # optional; namespaces allowed to reach this agent
       - my-namespace
-    allowedEgressCIDRs:            # optional; CIDRs this agent can reach (default allows 443 for AI APIs)
+    allowedEgressCIDRs:            # optional; CIDRs this agent can reach on port 443 (default: any destination); requires allowHTTPS: true
       - 0.0.0.0/0
     allowDNS: true                 # optional; defaults to true (allows port 53)
+    allowHTTPS: true               # optional; defaults to true (allows TCP 443 to allowedEgressCIDRs, or anywhere when empty); false drops the rule and rejects allowedEgressCIDRs
     additionalEgress:              # optional; custom egress rules beyond DNS + HTTPS defaults
       - ports:
           - port: 5432

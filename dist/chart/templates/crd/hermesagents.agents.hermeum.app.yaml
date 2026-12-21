@@ -6253,10 +6253,16 @@ spec:
                         default: true
                         description: AllowDNS allows DNS resolution (port 53)
                         type: boolean
+                      allowHTTPS:
+                        default: true
+                        description: |-
+                          AllowHTTPS allows egress on TCP port 443, to AllowedEgressCIDRs or to
+                          any destination when that list is empty.
+                        type: boolean
                       allowedEgressCIDRs:
                         description: |-
-                          AllowedEgressCIDRs is a list of CIDRs this instance can reach
-                          Default allows all egress on port 443 for AI APIs
+                          AllowedEgressCIDRs is a list of CIDRs this instance can reach on port 443.
+                          Empty allows port 443 to any destination. Requires AllowHTTPS to be true.
                         items:
                           type: string
                         type: array
@@ -6277,6 +6283,11 @@ spec:
                         description: Enabled enables network policy creation
                         type: boolean
                     type: object
+                    x-kubernetes-validations:
+                    - message: allowedEgressCIDRs requires allowHTTPS to be true;
+                        use additionalEgress to allow other egress
+                      rule: '!has(self.allowHTTPS) || self.allowHTTPS || !has(self.allowedEgressCIDRs)
+                        || size(self.allowedEgressCIDRs) == 0'
                   rbac:
                     description: rbac configures the ServiceAccount and Role used
                       by the HermesAgent pod.

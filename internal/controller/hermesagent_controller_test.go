@@ -274,3 +274,39 @@ var _ = Describe("Mapping a ConfigMap to the agents that read a config from it",
 		Expect(reconciler.agentsReferencingConfigMap(ctx, configMap("shared-config", "kube-system"))).To(BeEmpty())
 	})
 })
+
+var _ = Describe("Validating a networkPolicy", func() {
+	ctx := context.Background()
+
+	create := func(name string, np *agentsv1alpha1.NetworkPolicy) error {
+		resource := &agentsv1alpha1.HermesAgent{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+			Spec:       agentsv1alpha1.HermesAgentSpec{Security: &agentsv1alpha1.HermesSecurity{NetworkPolicy: np}},
+		}
+		err := k8sClient.Create(ctx, resource)
+		if err == nil {
+			DeferCleanup(func() {
+				Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
+			})
+		}
+		return err
+	}
+
+	allow := false
+
+	It("rejects allowedEgressCIDRs when allowHTTPS is false", func() {
+		err := create("np-cidrs-no-https", &agentsv1alpha1.NetworkPolicy{
+			AllowHTTPS:         &allow,
+			AllowedEgressCIDRs: []string{"10.0.0.0/8"},
+		})
+		Expect(err).To(MatchError(ContainSubstring("allowedEgressCIDRs requires allowHTTPS to be true")))
+	})
+
+	It("accepts allowHTTPS false without allowedEgressCIDRs", func() {
+		Expect(create("np-no-https", &agentsv1alpha1.NetworkPolicy{AllowHTTPS: &allow})).To(Succeed())
+	})
+
+	It("accepts allowedEgressCIDRs with the default allowHTTPS", func() {
+		Expect(create("np-cidrs", &agentsv1alpha1.NetworkPolicy{AllowedEgressCIDRs: []string{"10.0.0.0/8"}})).To(Succeed())
+	})
+})
