@@ -93,6 +93,7 @@ Then run the `/hermes-agent-operator` skill to create a custom resource.
 - [`security.networkPolicy`](#securitynetworkpolicy)
 - [`networking.service`](#networkingservice)
 - [`networking.ingress`](#networkingingress)
+- [`extraInitVolumeMounts`](#extrainitvolumemounts)
 - [`suspend`](#suspend)
 - [`automountServiceAccountToken`](#automountserviceaccounttoken)
 - [`hostUsers`](#hostusers)
@@ -382,6 +383,8 @@ hermes:
       ref: a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0  # optional; 40-char Git commit SHA to pin an immutable plugin revision
 ```
 
+To install through a TLS-intercepting proxy, see [`extraInitVolumeMounts`](#extrainitvolumemounts).
+
 [↑ Back to Configuration](#configuration)
 
 ### `hermes.skills`
@@ -546,7 +549,7 @@ hermes:
         chmod +x $HERMES_HOME/.local/bin/gh
 ```
 
-Use `spec.initContainers` instead when you need a different image, custom volume mounts, or fine-grained resource limits on the init step.
+Use [`extraInitVolumeMounts`](#extrainitvolumemounts) to give these scripts extra volumes. Use `spec.initContainers` instead when you need a different image or fine-grained resource limits on the init step.
 
 [↑ Back to Configuration](#configuration)
 
@@ -850,6 +853,61 @@ networking:
           - agent.example.com
         secretName: agent-tls
 ```
+
+[↑ Back to Configuration](#configuration)
+
+### `extraInitVolumeMounts`
+
+Mount extra volumes into the init containers that install plugins, packages, and skills. `extraVolumeMounts` reaches only the agent container. `extraInitVolumeMounts` reaches `init-hermes`, every `init-profile-<name>`, and the containers of [`hermes.initScripts`](#hermesinitscripts). It does not reach `init-chown-data`, `init-egress`, the searxng init container, or `spec.initContainers`, which carry their own `volumeMounts`.
+
+An inline file already works for a small, fixed value. [`hermes.workspace.files`](#hermesworkspace) copies files into `/opt/data` in `init-hermes`, before the plugins step, so an inline CA certificate there plus a `hermes.env` path under `/opt/data` reaches the plugin install. This field is for what that cannot do. It mounts an existing ConfigMap or Secret, such as a cert-manager or trust-manager bundle, and the mounted file follows the source when it rotates, without a CR edit. The file is not copied to the data volume.
+
+The example installs `hermes.plugins` through a proxy that re-signs TLS with a private CA. The proxy and trust variables are the ones the [`egress`](#egress) proxy sets for the agent.
+
+```yaml
+extraVolumes:
+  - name: proxy-ca
+    configMap:
+      name: proxy-ca               # holds the CA certificate under the key ca.crt
+extraInitVolumeMounts:             # optional; at most 10
+  - name: proxy-ca
+    mountPath: /proxy-ca
+    readOnly: true
+extraVolumeMounts:                 # the agent container needs the same file
+  - name: proxy-ca
+    mountPath: /proxy-ca
+    readOnly: true
+hermes:
+  env:
+    - name: HTTPS_PROXY
+      value: http://proxy.example.com:3128
+    - name: https_proxy
+      value: http://proxy.example.com:3128
+    - name: HTTP_PROXY
+      value: http://proxy.example.com:3128
+    - name: http_proxy
+      value: http://proxy.example.com:3128
+    - name: NO_PROXY               # keep in-cluster traffic and the Kubernetes API off the proxy
+      value: localhost,127.0.0.1,.svc,.cluster.local,$(KUBERNETES_SERVICE_HOST)
+    - name: no_proxy
+      value: localhost,127.0.0.1,.svc,.cluster.local,$(KUBERNETES_SERVICE_HOST)
+    - name: GIT_SSL_CAINFO         # git, which clones plugins and skills
+      value: /proxy-ca/ca.crt
+    - name: REQUESTS_CA_BUNDLE     # Python requests, used by hermes itself
+      value: /proxy-ca/ca.crt
+    - name: SSL_CERT_FILE          # OpenSSL clients such as curl, and Python ssl
+      value: /proxy-ca/ca.crt
+    - name: NODE_EXTRA_CA_CERTS    # Node, which runs npm installs
+      value: /proxy-ca/ca.crt
+  plugins:
+    - identifier: owner/repo
+```
+
+Only the plugin install was tested through a proxy, with a local mitmproxy. The other variables follow `GetAgentProxyEnv` and cover the git, Python, and Node steps they name.
+
+Every path that `hermes.env` names must also be mounted through `extraVolumeMounts`. `hermes.env` reaches the agent container too. A trust variable that points at a missing file there makes TLS fail for that client. A CA file set in `SSL_CERT_FILE` replaces the system bundle for that client, so the file must hold every CA the agent needs, or the proxy must carry all of its traffic. If `security.networkPolicy` is on, allow the proxy port with `additionalEgress`, because the default rule allows only 443 and DNS.
+
+Mount paths must not be `/opt/data`, `/bootstrap`, `/tmp`, or start with `/hermes-`. The API rejects those, including the trailing-slash forms such as `/tmp/`, and rejects two entries with the same `mountPath`. Together these are every path the operator mounts into `init-hermes`, `init-profile-<name>`, and the initScripts containers, so no clash with an operator mount is left for the `StatefulSet` to catch, apart from odd spellings such as `//tmp` or `/opt//data`. The admission rule cannot normalize those, because a regex on a mount path exceeds the CEL cost budget. A path nested under a reserved one, such as `/opt/data/ca`, is legal. The [`egress`](#egress) proxy does not cover the init containers, because it starts after them. A change to this field starts a rolling restart of the `StatefulSet`'s pods.
 
 [↑ Back to Configuration](#configuration)
 

@@ -49,7 +49,7 @@ func buildHermesContainer(ha *agentsv1alpha1.HermesAgent, sts *appsv1.StatefulSe
 		hermesBootstrapMount  = "/bootstrap"
 	)
 
-	initContainer := func(name, script string) corev1.Container {
+	initContainer := func(name, script string, extraMounts ...corev1.VolumeMount) corev1.Container {
 		return corev1.Container{
 			Name:            name,
 			Image:           ha.GetHermes().GetImage(),
@@ -66,11 +66,11 @@ func buildHermesContainer(ha *agentsv1alpha1.HermesAgent, sts *appsv1.StatefulSe
 			}, ha.GetHermes().GetEnv()...),
 			EnvFrom:         ha.GetHermes().GetEnvFrom(),
 			SecurityContext: buildInitContainerSecurityContext(),
-			VolumeMounts: []corev1.VolumeMount{
+			VolumeMounts: append([]corev1.VolumeMount{
 				{Name: hermesHomeVolume, MountPath: hermesHomeMount},
 				{Name: hermesBootstrapVolume, MountPath: hermesBootstrapMount, ReadOnly: true},
 				{Name: hermesTmpVolume, MountPath: hermesTmpMount},
-			},
+			}, extraMounts...),
 		}
 	}
 
@@ -407,7 +407,7 @@ func buildHermesContainer(ha *agentsv1alpha1.HermesAgent, sts *appsv1.StatefulSe
 	}
 
 	initContainers = append(initContainers, func() corev1.Container {
-		ic := initContainer("init-hermes", combineInitSteps(defaultSteps...))
+		ic := initContainer("init-hermes", combineInitSteps(defaultSteps...), ha.GetExtraInitVolumeMounts()...)
 		ic.VolumeMounts = append(ic.VolumeMounts, defaultMounts...)
 		return ic
 	}())
@@ -552,7 +552,7 @@ func buildHermesContainer(ha *agentsv1alpha1.HermesAgent, sts *appsv1.StatefulSe
 			steps = append(steps, buildResumeCronsScript(name, profile.Distribution.GetResumeCrons(), profile.Crons))
 		}
 
-		ic := initContainer("init-profile-"+name, combineInitSteps(steps...))
+		ic := initContainer("init-profile-"+name, combineInitSteps(steps...), ha.GetExtraInitVolumeMounts()...)
 		ic.VolumeMounts = append(ic.VolumeMounts, profileMounts...)
 		initContainers = append(initContainers, ic)
 	}
@@ -573,10 +573,10 @@ func buildHermesContainer(ha *agentsv1alpha1.HermesAgent, sts *appsv1.StatefulSe
 			}, ha.GetHermes().GetEnv()...),
 			EnvFrom:         ha.GetHermes().GetEnvFrom(),
 			SecurityContext: buildInitContainerSecurityContext(),
-			VolumeMounts: []corev1.VolumeMount{
+			VolumeMounts: append([]corev1.VolumeMount{
 				{Name: hermesHomeVolume, MountPath: hermesHomeMount},
 				{Name: hermesTmpVolume, MountPath: hermesTmpMount},
-			},
+			}, ha.GetExtraInitVolumeMounts()...),
 		})
 	}
 

@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -308,5 +309,60 @@ var _ = Describe("Validating a networkPolicy", func() {
 
 	It("accepts allowedEgressCIDRs with the default allowHTTPS", func() {
 		Expect(create("np-cidrs", &agentsv1alpha1.NetworkPolicy{AllowedEgressCIDRs: []string{"10.0.0.0/8"}})).To(Succeed())
+	})
+})
+
+var _ = Describe("Validating extraInitVolumeMounts", func() {
+	ctx := context.Background()
+
+	create := func(name string, mounts ...string) error {
+		vm := make([]corev1.VolumeMount, 0, len(mounts))
+		for _, p := range mounts {
+			vm = append(vm, corev1.VolumeMount{Name: "ca", MountPath: p})
+		}
+		resource := &agentsv1alpha1.HermesAgent{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+			Spec:       agentsv1alpha1.HermesAgentSpec{ExtraInitVolumeMounts: vm},
+		}
+		err := k8sClient.Create(ctx, resource)
+		if err == nil {
+			DeferCleanup(func() {
+				Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
+			})
+		}
+		return err
+	}
+
+	It("rejects the operator's exact mount paths", func() {
+		for i, p := range []string{"/opt/data", "/bootstrap", "/tmp"} {
+			err := create(fmt.Sprintf("init-mount-exact-%d", i), p)
+			Expect(err).To(MatchError(ContainSubstring("mountPath must not be")), p)
+		}
+	})
+
+	It("rejects trailing-slash variants of the exact paths", func() {
+		for i, p := range []string{"/tmp/", "/opt/data/", "/bootstrap/"} {
+			err := create(fmt.Sprintf("init-mount-variant-%d", i), p)
+			Expect(err).To(MatchError(ContainSubstring("mountPath must not be")), p)
+		}
+	})
+
+	It("rejects one bad path among good ones", func() {
+		err := create("init-mount-mixed", "/proxy-ca", "/tmp", "/other")
+		Expect(err).To(MatchError(ContainSubstring("mountPath must not be")))
+	})
+
+	It("rejects two entries with the same mountPath", func() {
+		err := create("init-mount-duplicate", "/proxy-ca", "/proxy-ca")
+		Expect(err).To(MatchError(ContainSubstring("Duplicate value")))
+	})
+
+	It("rejects the /hermes- prefix", func() {
+		err := create("init-mount-prefix", "/hermes-dotenv-secret")
+		Expect(err).To(MatchError(ContainSubstring("mountPath must not be")))
+	})
+
+	It("accepts a path nested under a reserved one and an ordinary path", func() {
+		Expect(create("init-mount-ok", "/proxy-ca", "/opt/data/ca")).To(Succeed())
 	})
 })
