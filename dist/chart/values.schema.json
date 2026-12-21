@@ -1,0 +1,116 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "hermes-agent-operator chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "enabled": { "type": "boolean" },
+    "certManager": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "crd": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "keep": { "type": "boolean" }
+      }
+    },
+    "fullnameOverride": { "type": "string" },
+    "global": { "type": ["object", "null"] },
+    "manager": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "affinity": { "type": "object" },
+        "annotations": { "type": ["object", "null"], "additionalProperties": { "type": "string" } },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "enabled": { "type": "boolean" },
+        "extraVolumeMounts": { "type": ["array", "null"], "items": { "type": "object" } },
+        "extraVolumes": { "type": ["array", "null"], "items": { "type": "object" } },
+        "heartbeat": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" }
+          }
+        },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pullPolicy": { "type": "string", "enum": ["", "Always", "IfNotPresent", "Never"] },
+            "repository": { "type": "string" },
+            "tag": { "type": ["string", "integer", "null"] }
+          }
+        },
+        "imagePullSecrets": { "type": ["array", "null"], "items": { "type": "object" } },
+        "labels": { "type": ["object", "null"], "additionalProperties": { "type": "string" } },
+        "nodeSelector": { "type": "object", "additionalProperties": { "type": "string" } },
+        "pod": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "annotations": { "type": ["object", "null"], "additionalProperties": { "type": "string" } },
+            "labels": { "type": ["object", "null"], "additionalProperties": { "type": "string" } }
+          }
+        },
+        "podSecurityContext": { "type": "object" },
+        "priorityClassName": { "type": ["string", "null"] },
+        "replicas": { "type": "integer", "minimum": 0 },
+        "resources": { "type": "object" },
+        "securityContext": { "type": "object" },
+        "strategy": { "type": ["object", "null"] },
+        "terminationGracePeriodSeconds": { "type": ["integer", "null"], "minimum": 0 },
+        "tolerations": { "type": "array", "items": { "type": "object" } },
+        "topologySpreadConstraints": { "type": ["array", "null"], "items": { "type": "object" } }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "secure": { "type": "boolean" }
+      }
+    },
+    "nameOverride": { "type": ["string", "null"] },
+    "prometheus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "rbac": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "helpers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" }
+          }
+        },
+        "namespaced": { "type": "boolean" },
+        "watchNamespaces": { "type": ["array", "null"], "items": { "type": "string" } }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotations": { "type": ["object", "null"], "additionalProperties": { "type": "string" } },
+        "enabled": { "type": "boolean" },
+        "labels": { "type": ["object", "null"], "additionalProperties": { "type": "string" } },
+        "name": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

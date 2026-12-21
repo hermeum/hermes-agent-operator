@@ -60,6 +60,13 @@ jobs:
             echo "ServiceMonitor rendered with metrics.enabled=false" >&2
             exit 1
           fi
+          if helm template t ./dist/chart --set certManager.enable=true >/dev/null 2>/tmp/schema-err.txt; then
+            echo "values schema accepted certManager.enable" >&2
+            exit 1
+          fi
+          grep -qi 'additional propert' /tmp/schema-err.txt
+          grep -q 'enable' /tmp/schema-err.txt
+          hack/check-chart-schema.sh
 
       - name: Install cert-manager via Helm (wait for readiness)
         run: |
