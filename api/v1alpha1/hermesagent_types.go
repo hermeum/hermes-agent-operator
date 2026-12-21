@@ -120,6 +120,15 @@ type HermesAgentSpec struct {
 	// +optional
 	HostUsers *bool `json:"hostUsers,omitempty"`
 
+	// AutomountServiceAccountToken controls whether the Hermes agent pod gets
+	// a Kubernetes API token mounted.  Set it to false to keep cluster API
+	// credentials away from the agent and its tools.  Omit the field to keep
+	// the ServiceAccount's own setting, which mounts the token by default.
+	// The pod-level value wins over the ServiceAccount's and applies to every
+	// container in the pod, including sidecars and init containers.
+	// +optional
+	AutomountServiceAccountToken *bool `json:"automountServiceAccountToken,omitempty"`
+
 	// PodAnnotations adds custom annotations to the Hermes agent pod template.
 	// Changing any key (e.g. a timestamp) triggers a rolling restart of the
 	// StatefulSet's pods, mirroring `kubectl rollout restart statefulset`.
@@ -411,6 +420,10 @@ func (h *HermesAgent) GetExtraVolumeMounts() []corev1.VolumeMount {
 // namespace.
 func (h *HermesAgent) GetHostUsers() *bool {
 	return h.Spec.HostUsers
+}
+
+func (h *HermesAgent) GetAutomountServiceAccountToken() *bool {
+	return h.Spec.AutomountServiceAccountToken
 }
 
 // GetPodAnnotations returns the custom pod template annotations, if any.

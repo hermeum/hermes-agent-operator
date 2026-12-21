@@ -49,6 +49,15 @@ spec:
           spec:
             description: spec defines the desired state of HermesAgent
             properties:
+              automountServiceAccountToken:
+                description: |-
+                  AutomountServiceAccountToken controls whether the Hermes agent pod gets
+                  a Kubernetes API token mounted.  Set it to false to keep cluster API
+                  credentials away from the agent and its tools.  Omit the field to keep
+                  the ServiceAccount's own setting, which mounts the token by default.
+                  The pod-level value wins over the ServiceAccount's and applies to every
+                  container in the pod, including sidecars and init containers.
+                type: boolean
               camofox:
                 description: Camofox configures an optional Camofox sidecar used by
                   the browser automation tool.
