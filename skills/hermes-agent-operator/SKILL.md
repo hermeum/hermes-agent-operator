@@ -40,6 +40,7 @@ Use the answer to infer likely needs:
 - **SearXNG** (web search) — research agents, news summarizers
 - **Camofox** (browser automation) — agents that interact with web UIs
 - **Cron schedule** — agents described as "daily", "periodic", "scheduled"
+- **Named profiles** for several specialist agents behind one gateway, or for an agent that a git repository ships as a profile distribution
 - **Model suggestion** — default to a sensible provider/model for the use case
 
 ### Step 2b — Ask for required specs
@@ -68,6 +69,8 @@ Do **not** show a blanket list of optional features every time. Instead, based o
 - **skills** — ask only if the agent is a Claude Code agent or the user mentioned specific capabilities
 - **init scripts / packages** — ask only if the agent needs external CLIs, SDKs, or binaries installed before it starts (e.g. "upload to Box", "run AWS CLI", "needs Python requests")
 - **namespace** — only ask if the user mentioned a specific namespace or multi-tenant setup
+- Ask about **profiles** only if the user wants more than one specialist agent, or names a repository that ships an agent
+- Ask about **config from a ConfigMap** only if the user has an existing `config.yaml`, generates it with kustomize, or wants it kept out of the manifest
 
 If none of these signals are present in the description, skip Step 2c entirely and proceed with the minimal spec.
 
@@ -77,6 +80,8 @@ When you do ask, ask about each relevant option individually (one question at a 
 - **skills** → comma-separated skill identifiers (e.g. `anthropic-skills/code-review`)
 - **init scripts** → what to install (e.g. Box CLI via npm, a specific SDK). Use `spec.hermes.initScripts` for simple shell scripts and `spec.hermes.packages` for pip/npm packages.
 - **namespace** → namespace name
+- For **profiles**, collect a lowercase name for each profile and what it does.
+- For a **distribution**, collect the repository, a tag to pin as `ref`, and whether it is private. Ask which shipped cron jobs to resume only if the user knows their names. Otherwise leave `resumeCrons` out, and tell the user to run `hermes -p <profile> cron list` after the first start, then add the names.
 - **ServiceAccount** is created by default; only raise it if the user mentions RBAC or service accounts
 
 ### Field reference (for generating the manifest — do not present this as a form to the user)
@@ -100,6 +105,12 @@ Example manifests are available in the `examples/` directory alongside this skil
 | Init scripts | No | shell scripts run before agent starts; use for installing CLIs/SDKs |
 | Packages (pip/npm) | No | pre-install language packages before the agent starts |
 | Create a ServiceAccount | No | yes/no — default yes |
+| Config from a ConfigMap (`config.configMapRef`) | No | `ConfigMap` name and optional key, default `config.yaml`. Use instead of `raw`, never with it. Also works per profile |
+| Named profiles (`hermes.profiles`) | No | lowercase name per profile. Each has its own config, `.env`, skills, and crons |
+| Distribution source (`profiles.<name>.distribution.source`) | No | `github.com/owner/repo`, a full git URL, or an absolute path in the container. Named profiles only |
+| Distribution ref | No | tag or commit SHA to pin, or the profile follows the default branch |
+| Private distribution | No | name of a `Secret` holding a git credential store file, for `gitCredentials` |
+| Shipped cron jobs to resume (`resumeCrons`) | No | names from the distribution's `cron/jobs.json`. Shipped jobs start paused |
 
 ## Step 3 — Emit the manifest
 
@@ -113,6 +124,9 @@ Rules:
 - If the user enabled SearXNG or Camofox, include the corresponding `spec.searxng` or `spec.camofox` block with `{}` (empty, uses defaults) unless the user gave specific values.
 - If skills were requested, include `spec.hermes.skills` as a list of `identifier:` entries.
 - If a cron was requested, include `spec.hermes.crons` with the parsed name, schedule, and prompt.
+- A distribution goes under a named profile. The default profile cannot come from one.
+- For a private distribution, emit a `<agent-name>-git` `Secret` with a `.git-credentials` key set to `""`, and reference it from `gitCredentials`. Comment that the value is a git credential store line such as `https://oauth2:<token>@git.example.com`. Never put `GITHUB_TOKEN` or `GH_TOKEN` in `dotEnv` for a distribution, because the running agent can read its own environment.
+- Use one `Secret` key per profile when two private distributions on the same host need different tokens.
 
 ### Minimal shape to build from
 
@@ -192,6 +206,35 @@ spec:
           npm install -g box
 ```
 
+**Named profile:**
+```yaml
+    profiles:
+      coder:                     # profile name, a lowercase DNS label
+        config:
+          raw:
+            model:
+              provider: <provider>
+              default: <model>
+        workspace:
+          dotEnv:
+            secretRef:
+              name: <agent-name>-coder-credentials   # keeps this profile's keys out of the others
+```
+
+**Profile from a distribution** (see `examples/distribution_profile.yaml`):
+```yaml
+    profiles:
+      researcher:
+        distribution:
+          source: github.com/you/research-bot   # git URL, github.com/owner/repo, or an absolute path in the container
+          ref: v1.2.0                           # pin a tag or commit SHA, or the profile follows the default branch
+          gitCredentials:                       # private repositories only
+            secretRef:
+              name: <agent-name>-git
+          resumeCrons:                          # shipped cron jobs start paused, so list the ones to run
+            - daily-digest
+```
+
 **Packages (pre-install via pip/npm):**
 ```yaml
     packages:
@@ -208,3 +251,8 @@ After printing the YAML, ask:
 > Save to a file? Enter a filename (e.g. `my-agent.yaml`) or press Enter to skip.
 
 If the user provides a filename, write the YAML to that file using the Write tool.
+
+If the manifest has a distribution, tell the user how to check it after applying:
+- `kubectl describe hermesagent <name>` lists a `ResumedCronJob` or `PausedCronJob` `Event` for each change to `resumeCrons`.
+- `kubectl get hermesagent <name> -o jsonpath='{.status.profiles}'` shows each profile's source, ref, and resumed jobs.
+- If the `Pod` is stuck in `Init`, the `InitFailed` condition names the failing init container: `kubectl get hermesagent <name> -o jsonpath='{.status.conditions[?(@.type=="InitFailed")]}'`.
