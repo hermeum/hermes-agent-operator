@@ -196,9 +196,11 @@ spec:
 ```yaml
     packages:
       npm:
-        - box                  # Box Node SDK + CLI
+        install:
+          - box                # Box Node SDK + CLI
       pip:
-        - boxsdk>=10           # Box Python SDK
+        install:
+          - boxsdk>=10         # Box Python SDK
 ```
 
 ## Step 4 — Offer to save
