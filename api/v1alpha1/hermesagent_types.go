@@ -112,6 +112,21 @@ type HermesAgentSpec struct {
 	// +optional
 	ExtraVolumeMounts []corev1.VolumeMount `json:"extraVolumeMounts,omitempty"`
 
+	// ExtraInitVolumeMounts adds volume mounts to the init containers that
+	// install plugins, packages, and skills: init-hermes, init-profile-<name>,
+	// and the hermes.initScripts containers.  It does not reach init-chown-data,
+	// init-egress, init-searxng-config, spec.initContainers, or the agent
+	// container.  Use it with ExtraVolumes to mount a Secret or ConfigMap, such
+	// as a private CA bundle.  hermes.env also reaches the agent container, so
+	// mount any path it names there too with ExtraVolumeMounts.  Mount paths
+	// must not be /opt/data, /bootstrap, /tmp, or start with /hermes-.
+	// +kubebuilder:validation:MaxItems=10
+	// +kubebuilder:validation:XValidation:rule="self.all(m, !(m.mountPath in ['/opt/data', '/opt/data/', '/bootstrap', '/bootstrap/', '/tmp', '/tmp/']) && !m.mountPath.startsWith('/hermes-'))",message="mountPath must not be /opt/data, /bootstrap, /tmp, or start with /hermes-, which the operator uses"
+	// +listType=map
+	// +listMapKey=mountPath
+	// +optional
+	ExtraInitVolumeMounts []corev1.VolumeMount `json:"extraInitVolumeMounts,omitempty"`
+
 	// HostUsers selects the user namespace for the Hermes agent pod.  Set it
 	// to false to give the pod its own user namespace, so that root inside
 	// the container maps to an unprivileged UID on the node and a container
@@ -409,6 +424,10 @@ func (h *HermesAgent) GetSidecars() []corev1.Container {
 
 func (h *HermesAgent) GetExtraVolumes() []corev1.Volume {
 	return h.Spec.ExtraVolumes
+}
+
+func (h *HermesAgent) GetExtraInitVolumeMounts() []corev1.VolumeMount {
+	return h.Spec.ExtraInitVolumeMounts
 }
 
 func (h *HermesAgent) GetExtraVolumeMounts() []corev1.VolumeMount {

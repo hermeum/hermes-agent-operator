@@ -2712,3 +2712,82 @@ func TestCombineInitSteps(t *testing.T) {
 		t.Errorf("expected 2 subshells, got:\n%s", got)
 	}
 }
+
+func TestBuildStatefulSetExtraInitVolumeMounts(t *testing.T) {
+	caMount := corev1.VolumeMount{Name: "private-ca", MountPath: "/private-ca", ReadOnly: true}
+	initContainer := func(t *testing.T, sts *appsv1.StatefulSet, name string) *corev1.Container {
+		t.Helper()
+		ic := findInitContainer(sts, name)
+		if ic == nil {
+			t.Fatalf("init container %q not found", name)
+		}
+		return ic
+	}
+	hasMount := func(c *corev1.Container) bool {
+		return slices.ContainsFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool { return m == caMount })
+	}
+
+	t.Run("unset leaves the init mounts alone", func(t *testing.T) {
+		sts := buildStatefulSet(minimalHA(), statefulSetInputs{configHash: testConfigHash})
+		ic := initContainer(t, sts, "init-hermes")
+		paths := make([]string, 0, len(ic.VolumeMounts))
+		for _, m := range ic.VolumeMounts {
+			paths = append(paths, m.MountPath)
+		}
+		if want := []string{"/opt/data", "/bootstrap", "/tmp"}; !slices.Equal(paths, want) {
+			t.Errorf("init-hermes mounts = %v, want %v", paths, want)
+		}
+	})
+
+	t.Run("unset leaves the initScripts mounts alone", func(t *testing.T) {
+		ha := minimalHA()
+		ha.Spec.Hermes = &agentsv1alpha1.Hermes{InitScripts: []agentsv1alpha1.HermesInitScript{{Name: "custom", Script: "true"}}}
+		sts := buildStatefulSet(ha, statefulSetInputs{configHash: testConfigHash})
+		ic := initContainer(t, sts, "custom")
+		paths := make([]string, 0, len(ic.VolumeMounts))
+		for _, m := range ic.VolumeMounts {
+			paths = append(paths, m.MountPath)
+		}
+		if want := []string{"/opt/data", "/tmp"}; !slices.Equal(paths, want) {
+			t.Errorf("custom mounts = %v, want %v", paths, want)
+		}
+	})
+
+	t.Run("reaches the containers that install plugins, packages, and skills", func(t *testing.T) {
+		ha := minimalHA()
+		ha.Spec.ExtraInitVolumeMounts = []corev1.VolumeMount{caMount}
+		ha.Spec.Hermes = &agentsv1alpha1.Hermes{
+			Plugins:     []agentsv1alpha1.HermesPlugin{{Identifier: "owner/repo"}},
+			InitScripts: []agentsv1alpha1.HermesInitScript{{Name: "custom", Script: "true"}},
+			Profiles:    map[string]agentsv1alpha1.HermesProfile{"coder": {}},
+		}
+		sts := buildStatefulSet(ha, statefulSetInputs{configHash: testConfigHash})
+		for _, name := range []string{"init-hermes", "init-profile-coder", "custom"} {
+			if ic := initContainer(t, sts, name); !hasMount(ic) {
+				t.Errorf("%s mounts = %v, want %v among them", name, ic.VolumeMounts, caMount)
+			}
+		}
+	})
+
+	t.Run("skips the containers that do not need it", func(t *testing.T) {
+		ha := minimalHA()
+		ha.Spec.ExtraInitVolumeMounts = []corev1.VolumeMount{caMount}
+		ha.Spec.InitContainers = []corev1.Container{{Name: "user-init", Image: "busybox"}}
+		ha.Spec.Hermes = &agentsv1alpha1.Hermes{InitChownData: true}
+		ha.Spec.Egress = &agentsv1alpha1.Egress{Enabled: true}
+		ha.Spec.SearXNG = &agentsv1alpha1.SearXNG{Enabled: true}
+		sts := buildStatefulSet(ha, statefulSetInputs{configHash: testConfigHash})
+		for _, name := range []string{"init-chown-data", "init-egress", "init-searxng-config", "user-init"} {
+			if ic := initContainer(t, sts, name); hasMount(ic) {
+				t.Errorf("%s got the extra init mount", name)
+			}
+		}
+		main := findContainer(sts, hermesContainerName)
+		if main == nil {
+			t.Fatal("hermes container not found")
+		}
+		if hasMount(main) {
+			t.Error("the agent container got the extra init mount")
+		}
+	})
+}
